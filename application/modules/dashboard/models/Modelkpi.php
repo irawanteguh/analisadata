@@ -30,7 +30,7 @@
                         WHERE EXISTS (
                             SELECT 1
                             FROM RAD_MANAGER.RIS_IN B
-                            WHERE B.KODE_PEMERIKSAAN IN ('RAD010','26X-RAY00000007','26X-RAY00000015','26X-RAY00000091','26X-RAY00000092','26X-RAY00000096','26X-RAY00000097','26X-RAY00000098','26X-RAY00000099')
+                            WHERE B.KODE_PEMERIKSAAN = 'RAD010'
                             AND B.NO_RONTGEN = A.NO_RONTGEN
                         )
                         AND   A.RADIOGRAFER_DATETIME_START IS NOT NULL
@@ -1042,6 +1042,130 @@
             $recordset = $this->db->query($query);
             $recordset = $recordset->result();
             return $recordset;
+        }
+
+
+        function rawatinapmonthlydetail($periode) {
+            $query = "
+                SELECT 
+                    X.BULAN,
+                    X.JENIS,
+                    X.PASIEN_ID,
+                    X.EPISODE_ID,
+                    X.KELAS_ID,
+                    X.TGL_KELUAR,
+                    X.DOKTER_ID,
+                    X.RUANGRWT_ID,
+                    TO_CHAR(X.TGL_EVENT, 'DD.MM.YYYY HH24:MI:SS') AS TGL_KEJADIAN,
+                    TO_CHAR(X.TGL_KELUAR, 'DD.MM.YYYY HH24:MI:SS') AS TGLKELUAR,
+                    GETPIDINT(X.PASIEN_ID) AS MRPASIEN,
+                    SR01_GET_SUFFIX(X.PASIEN_ID) AS NAMAPASIEN,
+                    D.NAMA AS NAMADOKTER
+                FROM (
+                    -- 1. TUTD (Rencana Pulang Hari Ini / Bulan Ini, Tidak Perlu Visite)
+                    SELECT 
+                        TO_CHAR(M.TGL_DISCHARGE, 'MM') AS BULAN,
+                        'TUTD' AS JENIS, 
+                        A.PASIEN_ID, 
+                        A.EPISODE_ID, 
+                        A.KELAS_ID, 
+                        A.TGL_KELUAR, 
+                        M.TGL_DISCHARGE AS TGL_EVENT,
+                        A.DOKTER_ID, 
+                        A.RUANGRWT_ID
+                    FROM SR01_KEU_EPISODE A
+                    JOIN SR01_MED_DISCHARGE_TL M
+                        ON M.PASIEN_ID = A.PASIEN_ID
+                    AND M.EPISODE_ID = A.EPISODE_ID
+                    WHERE A.LOKASI_ID = '001'
+                    AND A.AKTIF = '1'
+                    AND A.JENIS_EPISODE = 'I'
+                    AND A.STATUS_EPISODE = '00'
+                    AND A.KELAS_ID <> 'V'
+                    AND A.RUANGRWT_ID NOT LIKE 'TRANSIT%'
+                    AND A.RUANGRWT_ID NOT LIKE 'PICU%'
+                    AND A.RUANGRWT_ID NOT LIKE 'NICU%'
+                    AND A.RUANGRWT_ID NOT LIKE 'CVC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'IC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'KBY%'
+                    AND A.RUANGRWT_ID NOT LIKE 'PER%'
+                    AND M.TGL_DISCHARGE >= TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD')
+                    AND M.TGL_DISCHARGE < ADD_MONTHS(TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD'), 12)
+                    AND EXISTS (
+                        SELECT 1
+                        FROM SR01_PASIEN_RANAP R
+                        WHERE R.PASIEN_ID = A.PASIEN_ID
+                            AND R.EPISODE_ID = A.EPISODE_ID
+                            AND R.PERLU_VISIT = 'T'
+                    )
+
+                    UNION ALL
+
+                    -- 2. NONTUTD (Rencana Pulang, Perlu Visite Dokter)
+                    SELECT 
+                        TO_CHAR(M.TGL_DISCHARGE, 'MM') AS BULAN,
+                        'NONTUTD' AS JENIS, 
+                        A.PASIEN_ID, 
+                        A.EPISODE_ID, 
+                        A.KELAS_ID, 
+                        A.TGL_KELUAR, 
+                        M.TGL_DISCHARGE AS TGL_EVENT,
+                        A.DOKTER_ID, 
+                        A.RUANGRWT_ID
+                    FROM SR01_KEU_EPISODE A
+                    JOIN SR01_MED_DISCHARGE_TL M
+                        ON M.PASIEN_ID = A.PASIEN_ID
+                    AND M.EPISODE_ID = A.EPISODE_ID
+                    WHERE A.LOKASI_ID = '001'
+                    AND A.AKTIF = '1'
+                    AND A.JENIS_EPISODE = 'I'
+                    AND A.STATUS_EPISODE = '00'
+                    AND A.KELAS_ID <> 'V'
+                    AND A.RUANGRWT_ID NOT LIKE 'CVC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'IC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'KBY%'
+                    AND A.RUANGRWT_ID NOT LIKE 'PER%'
+                    AND M.TGL_DISCHARGE >= TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD')
+                    AND M.TGL_DISCHARGE < ADD_MONTHS(TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD'), 12)
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM SR01_PASIEN_RANAP R
+                        WHERE R.PASIEN_ID = A.PASIEN_ID
+                            AND R.EPISODE_ID = A.EPISODE_ID
+                            AND R.PERLU_VISIT = 'T'
+                    )
+
+                    UNION ALL
+
+                    -- 3. CLOSSING (Pasien Sudah Pulang / Billing Closed)
+                    SELECT 
+                        TO_CHAR(A.TGL_KELUAR, 'MM') AS BULAN,
+                        'CLOSSING' AS JENIS, 
+                        A.PASIEN_ID, 
+                        A.EPISODE_ID, 
+                        A.KELAS_ID, 
+                        A.TGL_KELUAR, 
+                        A.TGL_KELUAR AS TGL_EVENT,
+                        A.DOKTER_ID, 
+                        A.RUANGRWT_ID
+                    FROM SR01_KEU_EPISODE A
+                    WHERE A.LOKASI_ID = '001'
+                    AND A.AKTIF = '1'
+                    AND A.JENIS_EPISODE = 'I'
+                    AND A.RUANGRWT_ID NOT LIKE 'CVC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'IC%'
+                    AND A.RUANGRWT_ID NOT LIKE 'KBY%'
+                    AND A.RUANGRWT_ID NOT LIKE 'PER%'
+                    AND A.TGL_KELUAR >= TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD')
+                    AND A.TGL_KELUAR < ADD_MONTHS(TO_DATE('" . $periode . "-01-01', 'YYYY-MM-DD'), 12)
+                ) X
+                LEFT JOIN SR01_MED_DOKTER_MS D
+                    ON D.DOKTER_ID = X.DOKTER_ID
+                ORDER BY X.BULAN ASC, X.TGL_EVENT DESC
+            ";
+
+            $recordset = $this->db->query($query);
+            return $recordset->result();
         }
     }
 ?>

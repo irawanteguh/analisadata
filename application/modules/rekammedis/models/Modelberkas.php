@@ -46,7 +46,7 @@ class Modelberkas extends CI_Model {
                       AND TGL_KELUAR IS NOT NULL
                     GROUP BY LOKASI_ID, EPISODE_ID, PASIEN_ID
                 ) KMR 
-                  ON KMR.LOKASI_ID = A.LOKASI_ID  
+                  ON KMR.LOKASI_ID = A.LOKASI_ID 
                  AND KMR.EPISODE_ID = A.EPISODE_ID 
                  AND KMR.PASIEN_ID = A.PASIEN_ID
                 WHERE A.LOKASI_ID = '001'
@@ -64,5 +64,7 @@ class Modelberkas extends CI_Model {
         $recordset = $this->db->query($query, array($startdate, $endate));
         return $recordset->result();
     }
+
+    
 
 }
