@@ -52,10 +52,17 @@
 		}
 
         public function resumemedis(){
-			$periode  = $this->input->post("selectperiode");
-			$variable = "AND   TO_CHAR(A.TGL_KELUAR,'YYYY')='".$periode."'";
+			$periode = trim((string) $this->input->post("selectperiode", TRUE));
+			$result  = array();
 
-            $result = $this->md->resumemedis($variable);
+			if (preg_match('/^\d{4}$/D', $periode)) {
+				$nextYear = (string) ((int) $periode + 1);
+				$result = $this->md->resumemedis(array(
+					'startDate'         => $periode . '-01-01',
+					'endDateExclusive' => $nextYear . '-01-01'
+				));
+			}
+
 			if(!empty($result)){
                 $json["responCode"]="00";
                 $json["responHead"]="success";
@@ -71,11 +78,23 @@
         }
 
 		public function rawresumemedis(){
-			$startdate = $this->input->post("startDate");
-			$enddate   = $this->input->post("endDate");
-			$variable  = "AND   A.TGL_KELUAR >= TO_DATE('".$startdate."','YYYY-MM-DD') AND   A.TGL_KELUAR < TO_DATE('".$enddate."','YYYY-MM-DD') + 1";
+			$startdate = trim((string) $this->input->post("startDate", TRUE));
+			$enddate   = trim((string) $this->input->post("endDate", TRUE));
+			$result    = array();
 
-            $result = $this->md->resumemedis($variable);
+			$start = DateTime::createFromFormat('!Y-m-d', $startdate);
+			$end   = DateTime::createFromFormat('!Y-m-d', $enddate);
+			if (
+				$start !== FALSE && $end !== FALSE &&
+				$start->format('Y-m-d') === $startdate &&
+				$end->format('Y-m-d') === $enddate &&
+				$start <= $end
+			) {
+				$result = $this->md->resumemedis(array(
+					'startDate'         => $startdate,
+					'endDateExclusive' => $end->modify('+1 day')->format('Y-m-d')
+				));
+			}
 
 			if(!empty($result)){
                 $json["responCode"]="00";

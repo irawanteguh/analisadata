@@ -24,11 +24,11 @@
                         WHERE A.LOKASI_ID='001'
                         AND   A.AKTIF='1'
                         AND   A.JENIS='KUNJUNGAN RI'
-                        AND   A.TAHUN='".$periode."'
+                        AND   A.TAHUN=?
 
                     ";
 
-            $recordset = $this->db->query($query);
+            $recordset = $this->db->query($query, array($periode));
             $recordset = $recordset->result();
             return $recordset;
         }

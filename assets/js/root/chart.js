@@ -846,3 +846,166 @@ function renderchartheatmap(
 
     chartInstances[name].render();
 }
+
+function renderChartStackedBar(elementId, categories, series, titleX = "", titleY = "", options = {}) {
+    const chartElement = document.getElementById(elementId);
+    if (!chartElement) {
+        console.error("Chart element tidak ditemukan:", elementId);
+        return null;
+    }
+
+    const existingChart = chartElement.chart || chartElement._apexChart || chartInstances[elementId];
+    if (existingChart) {
+        existingChart.destroy();
+    }
+
+    const config = {
+        chart: {
+            type: "bar",
+            height: options.height || 350,
+            stacked: true,
+            toolbar: { show: false },
+            fontFamily: "inherit"
+        },
+        series: Array.isArray(series) ? series : [],
+        xaxis: {
+            categories: Array.isArray(categories) ? categories : [],
+            title: { text: titleX }
+        },
+        yaxis: { title: { text: titleY } },
+        plotOptions: {
+            bar: {
+                horizontal: options.horizontal || false,
+                columnWidth: options.columnWidth || "55%",
+                borderRadius: options.borderRadius || 4,
+                borderRadiusApplication: "end"
+            }
+        },
+        stroke: { width: 1, colors: ["#fff"] },
+        fill: { opacity: 1 },
+        dataLabels: { enabled: options.dataLabels ?? false },
+        legend: {
+            position: options.legendPosition || "top",
+            horizontalAlign: options.legendAlign || "left"
+        },
+        tooltip: {
+            y: {
+                formatter: value => Number(value).toLocaleString("id-ID")
+            }
+        },
+        grid: { borderColor: "#e5e5e5", strokeDashArray: 4 },
+        noData: { text: "Tidak ada data" }
+    };
+
+    Object.assign(config, options);
+
+    const chart = new ApexCharts(chartElement, config);
+    chartElement.chart = chart;
+    chartElement._apexChart = chart;
+    chartInstances[elementId] = chart;
+    return chart.render();
+}
+
+function renderchartpie(name, data) {
+    if (chartInstances[name]) {
+        chartInstances[name].destroy();
+        chartInstances[name] = null;
+    }
+
+    const chartContainer = document.getElementById(name);
+    if (!chartContainer) {
+        console.error("Chart element tidak ditemukan:", name);
+        return null;
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const labels = rows.map(item =>
+        item.category ?? item.CATEGORY ?? item.label ?? item.LABEL ?? item.PROVIDER ?? "-"
+    );
+    const series = rows.map(item => Number(
+        item.value ?? item.VALUE ?? item.total ?? item.TOTAL ?? 0
+    ));
+
+    const options = {
+        chart: { type: "donut", height: 395 },
+        labels,
+        series,
+        legend: { position: "bottom" },
+        dataLabels: {
+            enabled: true,
+            formatter: value => value.toFixed(1) + "%"
+        },
+        tooltip: {
+            y: {
+                formatter: value => Number(value).toLocaleString("id-ID") + " Pasien"
+            }
+        }
+    };
+
+    chartContainer.innerHTML = "";
+    chartInstances[name] = new ApexCharts(chartContainer, options);
+    return chartInstances[name].render();
+}
+
+function renderBarHorizontal(name, seriesConfig, data, categoryField = 'kategori') {
+    const chartEl = document.getElementById(name);
+    if (!chartEl) {
+        return null;
+    }
+
+    if (chartInstances[name]) {
+        chartInstances[name].destroy();
+        chartInstances[name] = null;
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const configs = Array.isArray(seriesConfig) ? seriesConfig : [];
+    const categories = rows.map(item => item[categoryField] || '-');
+    const series = configs.map(config => ({
+        name: config.name || '',
+        data: rows.map(item => Number(item[config.field]) || 0)
+    }));
+
+    const options = {
+        series,
+        chart: {
+            type: 'bar',
+            stacked: true,
+            height: Math.max(350, rows.length * 35),
+            toolbar: { show: false }
+        },
+        plotOptions: {
+            bar: {
+                horizontal: true,
+                borderRadius: 3,
+                barHeight: '70%'
+            }
+        },
+        stroke: { width: 1, colors: ['#fff'] },
+        xaxis: {
+            min: 0,
+            categories,
+            labels: {
+                formatter: value => Number(value).toLocaleString('id-ID')
+            }
+        },
+        dataLabels: {
+            enabled: true,
+            formatter: value => Number(value).toLocaleString('id-ID'),
+            style: { fontSize: '11px' }
+        },
+        tooltip: {
+            shared: true,
+            intersect: false,
+            y: {
+                formatter: value => Number(value).toLocaleString('id-ID')
+            }
+        },
+        legend: { position: 'top', horizontalAlign: 'left' },
+        noData: { text: 'Tidak ada data' }
+    };
+
+    chartEl.innerHTML = '';
+    chartInstances[name] = new ApexCharts(chartEl, options);
+    return chartInstances[name].render();
+}

@@ -4,6 +4,18 @@ let endDate                   = today;
 let globaldatajumlahpasien    = [];
 let globaldataaktifitasdokter = [];
 
+// Helper badge agar warna & gaya seragam di kedua tabel
+function getJenisBadge(jenis) {
+    if (!jenis) return "";
+    let badgeColor = "success";
+    if (jenis === "TINDAKAN RAWAT INAP / JALAN") {
+        badgeColor = "primary";
+    } else if (jenis === "TINDAKAN ANASTESI") {
+        badgeColor = "warning";
+    }
+    return `<span class='badge badge-light-${badgeColor}'>${jenis}</span>`;
+}
+
 $("#btndownloaddataaktifitasdokter_table").on("click", function () {
 
     exportToExcel(
@@ -21,22 +33,18 @@ $("#btndownloaddataaktifitasdokter_table").on("click", function () {
                     data: globaldatajumlahpasien || [],
 
                     formatter: (item, index) => {
-
                         return {
                             "No": index + 1,
 
-                            "Jenis Episode":
-                                item.JENIS_EPISODE === "I"
-                                    ? "Rawat Inap"
-                                    : "Rawat Jalan",
+                            "Jenis Pelayanan":
+                                item.JENIS ?? "",
 
-                            "Tanggal Masuk":
+                            "Periode":
                                 item.TGLMASUK ?? "",
 
-                            "Jumlah Kunjungan":
+                            "Total":
                                 Number(item.JML ?? 0)
                         };
-
                     }
                 },
 
@@ -48,7 +56,6 @@ $("#btndownloaddataaktifitasdokter_table").on("click", function () {
                     data: globaldataaktifitasdokter || [],
 
                     formatter: (item, index) => {
-
                         return {
                             "No": index + 1,
 
@@ -61,7 +68,6 @@ $("#btndownloaddataaktifitasdokter_table").on("click", function () {
                             "Total Qty":
                                 Number(item.TOTAL_QTY ?? 0)
                         };
-
                     }
                 }
 
@@ -101,8 +107,8 @@ $(document).on("click", ".btn-apply", function (e) {
 
 function datajumlahpasien(startDate, endDate){
     $.ajax({
-        url       : url +"index.php/hrd/rekaptindakan/datajumlahpasien",
-        data      : {startDate:startDate,endDate:endDate},
+        url       : url + "index.php/hrd/rekaptindakan/datajumlahpasien",
+        data      : {startDate: startDate, endDate: endDate},
         type      : "POST",
         dataType  : "JSON",
         beforeSend: function () {
@@ -117,9 +123,10 @@ function datajumlahpasien(startDate, endDate){
 
             $("#resultdatajumlahpasien").empty();
         },
-        success:function(response){
+        success: function(response){
 
             if (response.responCode !== "00") {
+                globaldatajumlahpasien = [];
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -130,25 +137,25 @@ function datajumlahpasien(startDate, endDate){
                 return;
             }
 
+            Swal.close();
+
             const result = Array.isArray(response.responResult) ? response.responResult : [];
             globaldatajumlahpasien = result;
 
             let tableresult = "";
             for (var i in result) {
                 tableresult += "<tr>";
-                tableresult += "<td class='ps-4'>" + (parseInt(i)+1) + "</td>";
-                tableresult += "<td><span class='badge badge-light-"+(result[i].JENIS_EPISODE === "I" ? "primary" : "success")+"'>"+(result[i].JENIS_EPISODE === "I" ? "Rawat Inap" : "Rawat Jalan")+"</span></td>";
-                tableresult += "<td>"+(result[i].TGLMASUK||"")+"</td>";
-                tableresult += "<td class='text-end pe-4'>"+(result[i].JML||"")+"</td>";
+                tableresult += "<td class='ps-4'>" + (parseInt(i) + 1) + "</td>";
+                tableresult += "<td>" + getJenisBadge(result[i].JENIS) + "</td>";
+                tableresult += "<td>" + (result[i].TGLMASUK || "") + "</td>";
+                tableresult += "<td class='text-end pe-4'>" + (result[i].JML || 0) + "</td>";
                 tableresult += "</tr>";
             }
 
             $("#resultdatajumlahpasien").html(tableresult);
         },
-        complete: function () {
-            Swal.close();
-        },
         error: function () {
+            globaldatajumlahpasien = [];
             Swal.fire({
                 icon: "error",
                 title: "Request Failed",
@@ -157,12 +164,12 @@ function datajumlahpasien(startDate, endDate){
             });
         }
     });
-};
+}
 
 function dataaktifitasdokter(startDate, endDate){
     $.ajax({
-        url       : url +"index.php/hrd/rekaptindakan/dataaktifitasdokter",
-        data      : {startDate:startDate,endDate:endDate},
+        url       : url + "index.php/hrd/rekaptindakan/dataaktifitasdokter",
+        data      : {startDate: startDate, endDate: endDate},
         type      : "POST",
         dataType  : "JSON",
         beforeSend: function () {
@@ -177,9 +184,10 @@ function dataaktifitasdokter(startDate, endDate){
 
             $("#resultdataaktifitasdokter").empty();
         },
-        success:function(response){
+        success: function(response){
 
             if (response.responCode !== "00") {
+                globaldataaktifitasdokter = [];
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -190,27 +198,27 @@ function dataaktifitasdokter(startDate, endDate){
                 return;
             }
 
+            Swal.close();
+
             const result = Array.isArray(response.responResult) ? response.responResult : [];
             globaldataaktifitasdokter = result;
 
             let tableresult = "";
             for (var i in result) {
                 tableresult += "<tr>";
-                tableresult += "<td class='ps-4'>" + (parseInt(i)+1) + "</td>";
-                tableresult += "<td><span class='badge badge-light-"+(result[i].JENIS === "TINDAKAN RAWAT INAP / JALAN" ? "primary" : result[i].JENIS === "TINDAKAN ANASTESI" ? "warning" : "success")+"'>"+(result[i].JENIS||"")+"</span></td>";
-                tableresult += "<td>"+(result[i].NAMAPELAYANAN||"")+"</td>";
-                tableresult += "<td class='text-end pe-4'>"+(result[i].TOTAL_QTY||"")+"</td>";
+                tableresult += "<td class='ps-4'>" + (parseInt(i) + 1) + "</td>";
+                tableresult += "<td>" + getJenisBadge(result[i].JENIS) + "</td>";
+                tableresult += "<td>" + (result[i].NAMAPELAYANAN || "") + "</td>";
+                tableresult += "<td class='text-end pe-4'>" + (result[i].TOTAL_QTY || 0) + "</td>";
                 tableresult += "</tr>";
             }
 
             $("#resultdataaktifitasdokter").html(tableresult);
 
-            const table = initDataTable("#dataaktifitasdokter_table","#searchtable");
-        },
-        complete: function () {
-            Swal.close();
+            const table = initDataTable("#dataaktifitasdokter_table", "#searchtable");
         },
         error: function () {
+            globaldataaktifitasdokter = [];
             Swal.fire({
                 icon: "error",
                 title: "Request Failed",
@@ -219,4 +227,4 @@ function dataaktifitasdokter(startDate, endDate){
             });
         }
     });
-};
+}

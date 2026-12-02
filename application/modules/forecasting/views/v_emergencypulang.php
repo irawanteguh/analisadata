@@ -87,6 +87,7 @@
 	<div class="col-xl-12">
 		<div class="card card-flush">
 			<div class="card-body">
+				<div id="forecast_loading" class="text-muted small mb-3 d-none" role="status">Memuat data...</div>
 				<div id="grafikforecastingoutatient"></div>
 			</div>
 		</div>

@@ -26,6 +26,7 @@
                 $json["responCode"]="01";
                 $json["responHead"]="info";
                 $json["responDesc"]="Data Tidak Di Temukan";
+                $json['responResult']=array();
             }
 
             echo json_encode($json);

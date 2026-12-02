@@ -2,6 +2,16 @@ let today               = new Date().toLocaleDateString('en-CA');  // format YYY
 let startDate           = today;
 let endDate             = today;
 let globaldatakunjungan = [];
+let datakunjunganRequestId = 0;
+let activeDatakunjunganRequest = null;
+
+function getStatusPengembalianBerkas(item) {
+    if (!item.TGLKEMBALI || item.SELISIHHARI === null || item.SELISIHHARI === undefined || item.SELISIHHARI === "") {
+        return "Belum Dikembalikan";
+    }
+
+    return Number(item.SELISIHHARI) > 2 ? "Tidak Tepat Waktu" : "Tepat Waktu";
+}
 
 flatpickr('[name="dateperiode"]', {
     mode      : "range",
@@ -25,7 +35,13 @@ $(document).on("click", ".btn-apply", function (e) {
     datakunjungan(startDate, endDate);
 });
 
-$("#btndownloaddataberkas_table").on("click", function () {
+$("#btndownloaddataberkas_table").on("click", function (e) {
+    e.preventDefault();
+
+    if (!Array.isArray(globaldatakunjungan) || globaldatakunjungan.length === 0) {
+        toastr["warning"]("Tidak ada data untuk diekspor", "Warning");
+        return;
+    }
 
     exportToExcel(
         globaldatakunjungan,
@@ -43,8 +59,8 @@ $("#btndownloaddataberkas_table").on("click", function () {
                 "Nama Dokter": item.NAMADOKTER || "",
                 "Cara Pulang": item.CARAPULANG || "",
                 "Tanggal Kembali": item.TGLKEMBALI || "",
-                "Selisih Hari": item.SELISIHHARI || 0,
-                "Status": Number(item.SELISIHHARI || 0) > 2 ? "Tidak Tepat Waktu" : "Tepat Waktu"
+                "Selisih Hari": item.SELISIHHARI ?? "",
+                "Status": getStatusPengembalianBerkas(item)
             })
         }
     );
@@ -52,12 +68,20 @@ $("#btndownloaddataberkas_table").on("click", function () {
 });
 
 function datakunjungan(startDate,endDate){
-    $.ajax({
+    const requestId = ++datakunjunganRequestId;
+    let processingDialogOpen = false;
+
+    if (activeDatakunjunganRequest && activeDatakunjunganRequest.readyState !== 4) {
+        activeDatakunjunganRequest.abort();
+    }
+
+    activeDatakunjunganRequest = $.ajax({
         url       : url+"index.php/rekammedis/berkas/datakunjungan",
         data      : {startdate:startDate,endate:endDate},
         method    : "POST",
         dataType  : "JSON",
         beforeSend: function () {
+            processingDialogOpen = true;
             Swal.fire({
                 title            : 'Processing',
                 html             : 'Please wait while the system retrieves the requested data.',
@@ -67,11 +91,23 @@ function datakunjungan(startDate,endDate){
                 didOpen          : () => Swal.showLoading()
             });
 
-            $("#resultdataberkas").empty();
         },
         success:function(response){
+            if (requestId !== datakunjunganRequestId) return;
 
-            if (response.responCode !== "00") {
+            try {
+            if (!response || response.responCode !== "00") {
+                globaldatakunjungan = [];
+                $("#jmlpasien, #jmltidaktepatwaktu, #jmltepatwaktu").text("0");
+                if ($.fn.DataTable.isDataTable("#databerkas_table")) {
+                    $("#databerkas_table").DataTable().clear().destroy();
+                }
+                $("#resultdataberkas").empty();
+                initDataTable("#databerkas_table", "#searchtable");
+                if (processingDialogOpen) {
+                    Swal.close();
+                    processingDialogOpen = false;
+                }
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -85,6 +121,27 @@ function datakunjungan(startDate,endDate){
             const result = Array.isArray(response.responResult) ? response.responResult : [];
             globaldatakunjungan = result;
 
+            if (result.length === 0) {
+                $("#jmlpasien, #jmltidaktepatwaktu, #jmltepatwaktu").text("0");
+                if ($.fn.DataTable.isDataTable("#databerkas_table")) {
+                    $("#databerkas_table").DataTable().clear().destroy();
+                }
+                $("#resultdataberkas").empty();
+                initDataTable("#databerkas_table", "#searchtable");
+                if (processingDialogOpen) {
+                    Swal.close();
+                    processingDialogOpen = false;
+                }
+                Swal.fire({
+                    icon             : 'warning',
+                    title            : 'No Records Found',
+                    text             : 'No records are available for the selected period.',
+                    showConfirmButton: false,
+                    timer            : 2000
+                });
+                return;
+            }
+
             let jmlpasien          = result.length;
             let jmltidaktepatwaktu = result.filter(x => parseFloat(x.SELISIHHARI) > 2).length;
             let jmltepatwaktu      = result.filter(x => parseFloat(x.SELISIHHARI) <= 2).length;
@@ -97,6 +154,11 @@ function datakunjungan(startDate,endDate){
 
             let tableresult = "";
             for (var i in result) {
+                const statusPengembalian = getStatusPengembalianBerkas(result[i]);
+                const statusClass = statusPengembalian === "Tidak Tepat Waktu"
+                    ? "bg-danger"
+                    : (statusPengembalian === "Tepat Waktu" ? "bg-success" : "bg-warning text-dark");
+
                 tableresult += "<tr>";
                 tableresult += "<td class='ps-4'>" + (parseInt(i)+1) + "</td>";
                 tableresult +="<td class='ps-4'>"+result[i].MRPASIEN+"</td>";
@@ -108,18 +170,43 @@ function datakunjungan(startDate,endDate){
                 tableresult +="<td>"+result[i].NAMADOKTER+"</td>";
                 tableresult +="<td>"+result[i].CARAPULANG+"</td>";
                 tableresult +="<td><div>"+(result[i].TGLKEMBALI || "")+"</div><div>"+(result[i].SELISIHHARI ? result[i].SELISIHHARI + " Hari" : "")+"</div></td>";
-                tableresult +="<td class='pe-4 text-end'>" + (result[i].SELISIHHARI > 2 ? "<span class='badge bg-danger'>Tidak Tepat Waktu</span>" : "<span class='badge bg-success'>Tepat Waktu</span>") + "</td>";
+                tableresult += "<td class='pe-4 text-end'><span class='badge " + statusClass + "'>" + statusPengembalian + "</span></td>";
                 tableresult += "</tr>";
             }
 
             $("#resultdataberkas").html(tableresult);
 
-            const table = initDataTable("#databerkas_table","#searchtable");
+            initDataTable("#databerkas_table","#searchtable");
+            if (processingDialogOpen) {
+                Swal.close();
+                processingDialogOpen = false;
+            }
+            } catch (renderError) {
+                if (processingDialogOpen) {
+                    Swal.close();
+                    processingDialogOpen = false;
+                }
+                console.error("Gagal merender data Pengembalian Berkas:", renderError);
+                Swal.fire({
+                    icon: "error",
+                    title: "Display Failed",
+                    text: "Data diterima, tetapi gagal ditampilkan. Silakan coba lagi.",
+                    confirmButtonText: "OK"
+                });
+            }
         },
         complete: function () {
-            Swal.close();
+            if (requestId === datakunjunganRequestId && processingDialogOpen) {
+                Swal.close();
+            }
         },
-        error: function () {
+        error: function (xhr, status, error) {
+            if (requestId !== datakunjunganRequestId || status === "abort") return;
+            if (processingDialogOpen) {
+                Swal.close();
+                processingDialogOpen = false;
+            }
+            console.error("Gagal memuat data Pengembalian Berkas:", status, error, xhr.responseText);
             Swal.fire({
                 icon: "error",
                 title: "Request Failed",

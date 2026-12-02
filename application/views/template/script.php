@@ -12,7 +12,8 @@
         echo PHP_EOL.'<!-- Load Js Root System -->'.PHP_EOL;
         foreach ($jsFiles as $jsFile) {
             $jsFilename = basename($jsFile);
-            echo "\t\t<script type='text/javascript' src='".base_url('assets/js/root/'.$jsFilename)."'></script>".PHP_EOL;
+            $jsVersion = filemtime($jsFile);
+            echo "\t\t<script type='text/javascript' src='".base_url('assets/js/root/'.$jsFilename.'?v='.$jsVersion)."'></script>".PHP_EOL;
         }
     };
 

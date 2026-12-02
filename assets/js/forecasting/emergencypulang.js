@@ -1,32 +1,36 @@
-forecastingoutpatient();
+let forecastingEmergencyPulangRequest = null;
 
 $('#selectperiode').on('change', function () {
     forecastingoutpatient();
 });
 
+forecastingoutpatient();
+
 function forecastingoutpatient() {
     let selectperiode = $("select[name='selectperiode']").val();
 
-    $.ajax({
+    if (forecastingEmergencyPulangRequest) {
+        forecastingEmergencyPulangRequest.abort();
+    }
+
+    $('#forecast_loading').removeClass('d-none');
+
+    forecastingEmergencyPulangRequest = $.ajax({
         url      : url + "index.php/forecasting/emergencypulang/forecastingoutpatient",
         type     : "POST",
         dataType : "JSON",
         data     : { selectperiode: selectperiode },
 
-        beforeSend: function () {
-            Swal.fire({
-                title: 'Processing',
-                html: 'Please wait while the system displays the requested data.',
-                allowOutsideClick: false,
-                allowEscapeKey: false,
-                showConfirmButton: false,
-                didOpen: () => Swal.showLoading()
-            });
-        },
-
         success: function (response) {
 
             if (response.responCode !== "00") {
+                $('#forecast_mae, #forecast_rmse, #forecast_mape').text('0');
+                renderChartArea({
+                    chart: { elementId: 'grafikforecastingoutatient', animations: false },
+                    data: { categories: [], series: [] },
+                    xAxis: { title: 'Periode Pelayanan' },
+                    yAxes: [{ title: 'Jumlah Kunjungan', min: 0 }]
+                });
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -57,7 +61,24 @@ function forecastingoutpatient() {
 
             }
 
-            renderchartarea("grafikforecastingoutatient",chartData,"Periode Pelayanan","Jumlah Kunjungan",["Real","Forecast"],["real","prediksi"],null,"",null,"",null);
+            renderChartArea({
+                chart: {
+                    elementId: 'grafikforecastingoutatient',
+                    height: 350,
+                    animations: false
+                },
+                data: {
+                    categories: chartData.map(item => item.periode),
+                    series: [
+                        { name: 'Real', type: 'area', data: chartData.map(item => item.real) },
+                        { name: 'Forecast', type: 'area', data: chartData.map(item => item.prediksi) }
+                    ]
+                },
+                xAxis: { title: 'Periode Pelayanan' },
+                yAxes: [{ title: 'Jumlah Kunjungan', min: 0, decimals: 0 }],
+                series: { showMarkers: false, showDataLabels: false },
+                legend: { show: true, position: 'bottom' }
+            });
 
 
             $("#forecast_mae").html(
@@ -72,17 +93,16 @@ function forecastingoutpatient() {
                 parseFloat(data.MAPE).toFixed(2) + "%"
             );
 
-            Swal.close();
-
         },
 
         complete: function () {
-
-            
-
+            forecastingEmergencyPulangRequest = null;
+            $('#forecast_loading').addClass('d-none');
         },
 
-        error: function () {
+        error: function (xhr, status) {
+
+            if (status === 'abort') return;
 
             Swal.fire({
                 icon: 'error',

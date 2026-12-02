@@ -82,7 +82,7 @@
                             <div class="menu-content text-muted pb-2 px-3 fs-7 text-uppercase">More Actions</div>
                         </div>
                         <div class="menu-item px-3">
-                            <a href="#" class="menu-link px-3" id="btndownloaddatadetailri_table">Download Excel</a>
+                            <a href="#" class="menu-link px-3" id="btn_export_detail_monitoring">Download Excel</a>
                         </div>
                     </div>
                 </div>
@@ -118,7 +118,7 @@
                             <div class="menu-content text-muted pb-2 px-3 fs-7 text-uppercase">More Actions</div>
                         </div>
                         <div class="menu-item px-3">
-                            <a href="#" class="menu-link px-3" id="btndownloaddatadetailri_table">Download Excel</a>
+                            <a href="#" class="menu-link px-3" id="btn_export_detail_ketepatan">Download Excel</a>
                         </div>
                     </div>
                 </div>
@@ -154,7 +154,7 @@
 							<div class="menu-content text-muted pb-2 px-3 fs-7 text-uppercase">More Actions</div>
 						</div>
 						<div class="menu-item px-3">
-							<a href="#" class="menu-link px-3" id="btndownloaddatacarakeluar_table">Download Excel</a>
+							<a href="#" class="menu-link px-3" id="btndownloaddatapendingresumedokter_table">Download Excel</a>
 						</div>
 					</div>
 				</div>

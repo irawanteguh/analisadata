@@ -1,4 +1,8 @@
 let globaldatapendingresume = [];
+let rawResumeRequest = null;
+let rawResumeRequestSequence = 0;
+let summaryResumeRequest = null;
+let summaryResumeRequestSequence = 0;
 
 flatpickr('[name="dateperiode"]', {
     mode      : "range",
@@ -28,7 +32,9 @@ $('#selectperiode').on('change', function () {
     resumemedis();
 });
 
-$("#btndownloaddatapendingresume_table").on("click", function () {
+$("#btndownloaddatapendingresume_table").on("click", function (e) {
+    e.preventDefault();
+
     exportToExcel(
         globaldatapendingresume,
         "Resume Medis",
@@ -78,8 +84,89 @@ $("#btndownloaddatapendingresume_table").on("click", function () {
     );
 });
 
+$("#btndownloaddatapendingresumedokter_table").on("click", function (e) {
+    e.preventDefault();
+
+    const jumlahPerDokter = new Map();
+
+    globaldatapendingresume
+        .filter(item => item.PENDINGRESUMELEBIH48 !== "N")
+        .forEach(item => {
+            const dokter = item.DPJP || "TIDAK DIKETAHUI";
+            jumlahPerDokter.set(dokter, (jumlahPerDokter.get(dokter) || 0) + 1);
+        });
+
+    const dataRekap = Array.from(jumlahPerDokter, ([DPJP, JUMLAH]) => ({ DPJP, JUMLAH }))
+        .sort((a, b) => b.JUMLAH - a.JUMLAH);
+
+    exportToExcel(
+        dataRekap,
+        "Pending Resume DPJP",
+        "Rekap_Pending_Resume_Dokter_DPJP.xlsx",
+        {
+            formatter: (item, index) => ({
+                "No": index + 1,
+                "Nama Dokter": item.DPJP,
+                "Jumlah Pasien": item.JUMLAH
+            })
+        }
+    );
+});
+
+$("#btn_export_detail_monitoring, #btn_export_detail_ketepatan").on("click", function (e) {
+    e.preventDefault();
+
+    if (!Array.isArray(globaldatapendingresume) || globaldatapendingresume.length === 0) {
+        Swal.fire("Info", "Data belum tersedia", "warning");
+        return;
+    }
+
+    exportToExcel(
+        globaldatapendingresume,
+        "Detail Pasien Resume Medis",
+        "Detail_Pasien_Resume_Medis.xlsx",
+        {
+            formatter: item => {
+                const durasi = parseInt(item.DURASI, 10) || 0;
+                const adaResume = item.PENDINGRESUMELEBIH48;
+                let status = "";
+
+                if (adaResume === "N") {
+                    status = durasi > 2
+                        ? "Resume Sudah Dibuat > 48 Jam"
+                        : "Resume Sudah Dibuat <= 48 Jam";
+                } else {
+                    status = adaResume === ">48"
+                        ? "Resume Belum Dibuat > 48 Jam"
+                        : "Resume Belum Dibuat <= 48 Jam";
+                }
+
+                return {
+                    "No. RM": item.MRPAS || "",
+                    "Nama Pasien": item.NAMAPASIEN || "",
+                    "Sex": item.SEXID || "",
+                    "Ruangan": item.RUANGRWT_ID || "",
+                    "Kelas": item.KELAS_ID || "",
+                    "Nama Dokter": item.DPJP || "",
+                    "Tgl Masuk": item.TGLMASUK || "",
+                    "Tgl Keluar": item.TGLKELUAR || "",
+                    "PROVIDER": item.PROVIDER || "",
+                    "CARAPULANG": item.CARAPULANG || "",
+                    "Status": status,
+                    "Tanggal Resume": item.CREATEDDATERESUME || ""
+                };
+            }
+        }
+    );
+});
+
 function rawresumemedis(startDate, endDate){
-    $.ajax({
+	const requestSequence = ++rawResumeRequestSequence;
+	if (rawResumeRequest) rawResumeRequest.abort();
+	globaldatapendingresume = [];
+	let keepAlertOpen = false;
+
+	rawResumeRequest = $.ajax({
         url       : url +"index.php/inpatient/resumemedis/rawresumemedis",
         data      : {startDate:startDate,endDate:endDate},
         type      : "POST",
@@ -97,8 +184,12 @@ function rawresumemedis(startDate, endDate){
             $("#resultdatapendingresume").empty();
         },
         success:function(response){
+			if (requestSequence !== rawResumeRequestSequence) return;
 
+            try {
             if (response.responCode !== "00") {
+                keepAlertOpen = true;
+                globaldatapendingresume = [];
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -174,11 +265,24 @@ function rawresumemedis(startDate, endDate){
 
             $("#resultdatapendingresume").html(tableresult);
             const table = initDataTable("#datapendingresume_table","#searchtable",100);
+            } catch (error) {
+                keepAlertOpen = true;
+                console.error("Gagal merender data Resume Medis:", error);
+                Swal.fire({
+                    icon: "error",
+                    title: "Gagal Menampilkan Data",
+                    text: "Terjadi kesalahan saat menampilkan data Resume Medis."
+                });
+            }
         },
         complete: function () {
-            Swal.close();
+			if (requestSequence !== rawResumeRequestSequence) return;
+			rawResumeRequest = null;
+			if (!keepAlertOpen) Swal.close();
         },
         error: function () {
+			if (requestSequence !== rawResumeRequestSequence) return;
+			keepAlertOpen = true;
             Swal.fire({
                 icon : 'error',
                 title: 'Error',
@@ -190,7 +294,12 @@ function rawresumemedis(startDate, endDate){
 
 function resumemedis(){
     let selectperiode = $("select[name='selectperiode']").val();
-    $.ajax({
+	const requestSequence = ++summaryResumeRequestSequence;
+	if (summaryResumeRequest) summaryResumeRequest.abort();
+	globaldatapendingresume = [];
+	let keepAlertOpen = false;
+
+	summaryResumeRequest = $.ajax({
         url       : url +"index.php/inpatient/resumemedis/resumemedis",
         data      : {selectperiode:selectperiode},
         type      : "POST",
@@ -206,8 +315,12 @@ function resumemedis(){
             });
         },
         success:function(response){
+			if (requestSequence !== summaryResumeRequestSequence) return;
 
+            try {
             if (response.responCode !== "00") {
+                keepAlertOpen = true;
+                globaldatapendingresume = [];
                 Swal.fire({
                     icon             : 'warning',
                     title            : 'No Records Found',
@@ -220,51 +333,84 @@ function resumemedis(){
 
             const result            = Array.isArray(response.responResult) ? response.responResult : [];
             globaldatapendingresume = result;
-            let   totalResume       = 0;
-            let   resumekurang48jam = 0;
-            let   resumelebih48jam  = 0;
-            let   noDokter          = 1;
-            let   groupDokter       = {};
+            let totalResume = 0;
+            let resumekurang48jam = 0;
+            let resumelebih48jam = 0;
+            let noDokter = 1;
+            const groupDokter = new Map();
 
             var htmlDokter  = "";
-            
-            for (var i in result) {
-                let durasi        = parseInt(result[i].DURASI) || 0;
-                let adaResume     = result[i].PENDINGRESUMELEBIH48;
 
-                if(adaResume === "N"){
+            const namaBulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+            const chartMap = {};
+            const chartMapHarian = {};
+            const dataGlobalResume = [
+                { label: "Resume <= 48 Jam", value: 0 },
+                { label: "Resume > 48 Jam", value: 0 },
+                { label: "Belum Buat Resume", value: 0 }
+            ];
+
+            for (let i = 1; i <= 12; i++) {
+                const bulan = String(i).padStart(2, "0");
+                chartMap[bulan] = {
+                    periode: namaBulan[i - 1],
+                    value_1: 0,
+                    value_2: 0,
+                    value_3: 0
+                };
+                chartMapHarian[bulan] = {
+                    periode: namaBulan[i - 1],
+                    value_1: 0,
+                    value_2: 0
+                };
+            }
+
+            result.forEach(item => {
+                const adaResume = item.PENDINGRESUMELEBIH48;
+                if (adaResume === "N") {
                     totalResume++;
-                }else{
-                    if(adaResume === ">48"){
+                } else {
+                    if (adaResume === ">48") {
                         resumelebih48jam++;
-                    }else{
+                    } else {
                         resumekurang48jam++;
                     }
 
-                    let dokter = result[i].DPJP || "TIDAK DIKETAHUI";
-
-                    if(!groupDokter[dokter]){
-                        groupDokter[dokter] = 0;
-                    }
-
-                    groupDokter[dokter]++;
+                    const dokter = item.DPJP || "TIDAK DIKETAHUI";
+                    groupDokter.set(dokter, (groupDokter.get(dokter) || 0) + 1);
                 }
-            }
 
-            let dokterSorted = Object.keys(groupDokter).sort((a,b)=>{
-                return groupDokter[b] - groupDokter[a];
+                dataGlobalResume[0].value += Number(item.STATUSKURANG || 0);
+                dataGlobalResume[1].value += Number(item.STATUSLEBIH || 0);
+                dataGlobalResume[2].value += Number(item.STATUSBELUMBUAT || 0);
+
+                const tanggal = item.TGLKELUAR;
+                if (!tanggal) return;
+
+                const [, bulan] = String(tanggal).split(".");
+                if (chartMap[bulan]) {
+                    chartMap[bulan].value_1 += Number(item.STATUSKURANG || 0);
+                    chartMap[bulan].value_2 += Number(item.STATUSLEBIH || 0);
+                    chartMap[bulan].value_3 += Number(item.STATUSBELUMBUAT || 0);
+                }
+
+                if (!chartMapHarian[tanggal]) {
+                    chartMapHarian[tanggal] = {
+                        periode: tanggal,
+                        value_1: 0,
+                        value_2: 0
+                    };
+                }
+                chartMapHarian[tanggal].value_1 += Number(item.STATUSKURANG || 0);
+                chartMapHarian[tanggal].value_2 += Number(item.STATUSLEBIH || 0);
+            });
+
+            const dokterSorted = Array.from(groupDokter.keys()).sort((a, b) => {
+                return groupDokter.get(b) - groupDokter.get(a);
             });
 
             dokterSorted.forEach(namaDokter => {
-
-                let jumlah = groupDokter[namaDokter];
-
-                let btnaction = `
-                                    <a class="dropdown-item btn btn-sm" href="javascript:void(0)" 
-                                    onclick="filterDokter('${namaDokter.replace(/'/g, "\\'")}')">
-                                        <i class="bi bi-search text-primary pe-2"></i> Detail
-                                    </a>
-                                `;
+                const jumlah = groupDokter.get(namaDokter);
 
                 htmlDokter += "<tr>";
                 htmlDokter += "<td class='ps-4'>"+noDokter+"</td>";
@@ -283,34 +429,10 @@ function resumemedis(){
             $("#pendingresumekurang").html(todesimal(resumekurang48jam) + " Px");
             $("#pendingresumelebih").html(todesimal(resumelebih48jam) + " Px");
 
-            const namaBulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-            const chartMap = {};
-
-            for (let i = 1; i <= 12; i++) {
-                const bulan = String(i).padStart(2, "0");
-                chartMap[bulan] = {
-                    periode: namaBulan[i - 1],
-                    value_1: 0,
-                    value_2: 0,
-                    value_3: 0
-                };
-            }
-
-            result.forEach(item => {
-                const tanggal = item.TGLKELUAR;
-                if (!tanggal) return;
-                const [, bulan] = String(tanggal).split(".");
-                if (!chartMap[bulan]) return;
-
-                chartMap[bulan].value_1 += Number(item.STATUSKURANG || 0);
-                chartMap[bulan].value_2 += Number(item.STATUSLEBIH || 0);
-                chartMap[bulan].value_3 += Number(item.STATUSBELUMBUAT || 0);
-
-            });
-
             const chartDataBulanan = Object.keys(chartMap).sort((a, b) => Number(a) - Number(b)).map(bulan => chartMap[bulan]);
+            const chartRenderTasks = [];
 
-            renderChartStackedBar(
+            chartRenderTasks.push(renderChartStackedBar(
                 "grafikresumemedis",
                 chartDataBulanan.map(item => item.periode),
                 [
@@ -329,26 +451,9 @@ function resumemedis(){
                 ],
                 "Periode Bulan Pulang Rawat Inap",
                 "Jumlah Pasien"
-            );
+            ));
 
-            result
-                .filter(item => item.TGLKELUAR)
-                .forEach(item => {
-                    const tanggal = item.TGLKELUAR;
-
-                    if (!chartMap[tanggal]) {
-                        chartMap[tanggal] = {
-                            periode: tanggal,
-                            value_1: 0,
-                            value_2: 0
-                        };
-                    }
-
-                    chartMap[tanggal].value_1 += Number(item.STATUSKURANG || 0);
-                    chartMap[tanggal].value_2 += Number(item.STATUSLEBIH || 0);
-                });
-
-            const chartDataHarian = Object.values(chartMap)
+            const chartDataHarian = Object.values(chartMapHarian)
                 .sort((a, b) => {
                     const dateA = a.periode.split(".").reverse().join("-");
                     const dateB = b.periode.split(".").reverse().join("-");
@@ -356,7 +461,7 @@ function resumemedis(){
                 })
                 .slice(-60);
 
-            renderChartStackedBar(
+            chartRenderTasks.push(renderChartStackedBar(
                 "grafikresumemedisharian",
                 chartDataHarian.map(item => item.periode),
                 [
@@ -371,26 +476,33 @@ function resumemedis(){
                 ],
                 "60 Hari Terakhir",
                 "Jumlah Pasien"
-            );
+            ));
 
-            const dataGlobalResume = [
-                { label: "Resume <= 48 Jam", value: 0 },
-                { label: "Resume > 48 Jam", value: 0 },
-                { label: "Belum Buat Resume", value: 0 }
-            ];
-
-            result.forEach(item => {
-                dataGlobalResume[0].value += Number(item.STATUSKURANG || 0);
-                dataGlobalResume[1].value += Number(item.STATUSLEBIH || 0);
-                dataGlobalResume[2].value += Number(item.STATUSBELUMBUAT || 0);
+            chartRenderTasks.push(renderchartpie("grafikresumemedisglobal", dataGlobalResume));
+            Promise.all(chartRenderTasks).catch(error => {
+                console.error("Gagal merender grafik Resume Medis:", error);
+                if (typeof toastr !== "undefined") {
+                    toastr.error("Sebagian grafik Resume Medis gagal ditampilkan.");
+                }
             });
-
-            renderchartpie("grafikresumemedisglobal", dataGlobalResume);
+            } catch (error) {
+                keepAlertOpen = true;
+                console.error("Gagal merender ringkasan Resume Medis:", error);
+                Swal.fire({
+                    icon: "error",
+                    title: "Gagal Menampilkan Grafik",
+                    text: "Terjadi kesalahan saat menampilkan grafik Resume Medis."
+                });
+            }
         },
         complete: function () {
-            Swal.close();
+			if (requestSequence !== summaryResumeRequestSequence) return;
+			summaryResumeRequest = null;
+			if (!keepAlertOpen) Swal.close();
         },
         error: function () {
+			if (requestSequence !== summaryResumeRequestSequence) return;
+			keepAlertOpen = true;
             Swal.fire({
                 icon : 'error',
                 title: 'Error',
