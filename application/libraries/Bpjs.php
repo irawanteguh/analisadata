@@ -14,15 +14,15 @@
             $this->CI =& get_instance();
         }
 
-        public static function init(){
-            self::$app = &get_instance();
-            self::$app->load->helper('curl');
+        // public static function init(){
+        //     self::$app = &get_instance();
+        //     self::$app->load->helper('curl');
 
-            self::$clientid  = BPJS_CID;
-            self::$secretkey = BPJS_CKEY;
-            self::$userkey   = BPJS_USER_KEY;
-            self::$baseurl   = BPJS_BASE_URL_VCLAIM;
-        }
+        //     self::$clientid  = BPJS_CID;
+        //     self::$secretkey = BPJS_CKEY;
+        //     self::$userkey   = BPJS_USER_KEY;
+        //     self::$baseurl   = BPJS_BASE_URL_VCLAIM;
+        // }
 
         protected static function stringDecrypt($key, $string){
             $encrypt_method = 'AES-256-CBC';
