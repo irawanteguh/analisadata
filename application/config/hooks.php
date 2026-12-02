@@ -18,15 +18,6 @@ $hook['post_controller_constructor'][] = array(
 );
 
 
-// BPJS
-$hook['post_controller_constructor'][] = array(
-    'class'    => 'Bpjs_hook',
-    'function' => 'init',
-    'filename' => 'Bpjs_hook.php',
-    'filepath' => 'hooks',
-);
-
-
 $hook['post_system'][] = array(
     'class'    => 'Logrequestdata_hook',
     'function' => 'finish',
