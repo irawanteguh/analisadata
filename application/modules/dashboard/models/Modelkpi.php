@@ -30,7 +30,7 @@
                         WHERE EXISTS (
                             SELECT 1
                             FROM RAD_MANAGER.RIS_IN B
-                            WHERE B.KODE_PEMERIKSAAN = 'RAD010'
+                            WHERE B.KODE_PEMERIKSAAN IN ('RAD010','26X-RAY00000007','26X-RAY00000015','26X-RAY00000091','26X-RAY00000092','26X-RAY00000096','26X-RAY00000097','26X-RAY00000098','26X-RAY00000099')
                             AND B.NO_RONTGEN = A.NO_RONTGEN
                         )
                         AND   A.RADIOGRAFER_DATETIME_START IS NOT NULL
