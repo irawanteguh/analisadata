@@ -62,7 +62,9 @@ class Monbinroh extends MX_Controller
                 'responResult' => array(),
                 'komposisiAgama' => array(),
                 'trenBulanan' => array(),
+                'ringkasanBulanan' => array(),
                 'total' => 0,
+                'totalPasien' => 0,
                 'page' => $page,
                 'pageSize' => $pageSize,
                 'totalPages' => 1
@@ -71,7 +73,9 @@ class Monbinroh extends MX_Controller
         $pasien = array();
         $komposisi = array();
         $tren = array();
+        $ringkasan = array();
         $total = 0;
+        $totalPasien = 0;
 
         foreach ($rows as $row) {
             switch ($row['TIPE']) {
@@ -81,6 +85,7 @@ class Monbinroh extends MX_Controller
                         'NO_RM' => $row['NO_RM'],
                         'NAMA_PASIEN' => $row['NAMA_PASIEN'],
                         'AGAMA' => $row['AGAMA'],
+                        'JENIS_LAYANAN' => $row['JENIS_LAYANAN'],
                         'TANGGAL_MASUK_TERAKHIR' => $row['TANGGAL_MASUK_TERAKHIR'],
                         'TANGGAL_KELUAR_TERAKHIR' => $row['TANGGAL_KELUAR_TERAKHIR']
                     );
@@ -91,8 +96,17 @@ class Monbinroh extends MX_Controller
                 case 'TREN':
                     $tren[] = array('PERIODE' => $row['PERIODE'], 'JUMLAH' => (int) $row['JUMLAH']);
                     break;
+                case 'RINGKASAN':
+                    $ringkasan[] = array(
+                        'PERIODE' => $row['PERIODE'],
+                        'AGAMA' => $row['AGAMA'],
+                        'JENIS_LAYANAN' => $row['JENIS_LAYANAN'],
+                        'JUMLAH' => (int) $row['JUMLAH']
+                    );
+                    break;
                 case 'TOTAL':
                     $total = (int) $row['TOTAL'];
+                    $totalPasien = (int) $row['JUMLAH'];
                     break;
             }
         }
@@ -105,7 +119,9 @@ class Monbinroh extends MX_Controller
             'responResult' => $pasien,
             'komposisiAgama' => $komposisi,
             'trenBulanan' => $tren,
+            'ringkasanBulanan' => $ringkasan,
             'total' => $total,
+            'totalPasien' => $totalPasien,
             'page' => $page,
             'pageSize' => $pageSize,
             'totalPages' => $totalPages
@@ -118,6 +134,11 @@ class Monbinroh extends MX_Controller
         if (isset($parsed['error'])) {
             show_error($parsed['error'], 400);
             return;
+        }
+
+        $jenisEkspor = $this->input->get('jenis', TRUE);
+        if ($jenisEkspor === 'ringkasan') {
+            return $this->export_ringkasan_excel($parsed['filters']);
         }
 
         @set_time_limit(300);
@@ -150,14 +171,14 @@ class Monbinroh extends MX_Controller
                 '<Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#187B78" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style>' .
             '</Styles>' .
             '<Worksheet ss:Name="Daftar Pasien"><Table>' .
-                '<Column ss:Width="42"/><Column ss:Width="95"/><Column ss:Width="210"/><Column ss:Width="110"/><Column ss:Width="130"/><Column ss:Width="130"/>' .
-                '<Row><Cell ss:StyleID="Title" ss:MergeAcross="5"><Data ss:Type="String">Monitoring Bimbingan Rohani</Data></Cell></Row>' .
-                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="5"><Data ss:Type="String">Periode Tanggal Masuk: ' . $this->xml_escape($dateLabel) . '</Data></Cell></Row>' .
-                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="5"><Data ss:Type="String">Agama: ' . $this->xml_escape($agamaLabel) . '</Data></Cell></Row>' .
-                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="5"><Data ss:Type="String">Pencarian: ' . $this->xml_escape($searchLabel) . '</Data></Cell></Row>' .
+                '<Column ss:Width="42"/><Column ss:Width="95"/><Column ss:Width="210"/><Column ss:Width="110"/><Column ss:Width="115"/><Column ss:Width="130"/><Column ss:Width="130"/>' .
+                '<Row><Cell ss:StyleID="Title" ss:MergeAcross="6"><Data ss:Type="String">Monitoring Bimbingan Rohani</Data></Cell></Row>' .
+                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="6"><Data ss:Type="String">Periode Tanggal Masuk: ' . $this->xml_escape($dateLabel) . '</Data></Cell></Row>' .
+                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="6"><Data ss:Type="String">Agama: ' . $this->xml_escape($agamaLabel) . '</Data></Cell></Row>' .
+                '<Row><Cell ss:StyleID="Meta" ss:MergeAcross="6"><Data ss:Type="String">Pencarian: ' . $this->xml_escape($searchLabel) . '</Data></Cell></Row>' .
                 '<Row>';
 
-        foreach (array('No.', 'No. RM', 'Nama pasien', 'Agama', 'Tanggal masuk terakhir', 'Tanggal keluar terakhir') as $column) {
+        foreach (array('No.', 'No. RM', 'Nama pasien', 'Agama', 'Jenis layanan', 'Tanggal masuk terakhir', 'Tanggal keluar terakhir') as $column) {
             $xml .= '<Cell ss:StyleID="Header"><Data ss:Type="String">' . $this->xml_escape($column) . '</Data></Cell>';
         }
         $xml .= '</Row>';
@@ -169,6 +190,7 @@ class Monbinroh extends MX_Controller
                 $row['NO_RM'],
                 $row['NAMA_PASIEN'],
                 $row['AGAMA'],
+                $row['JENIS_LAYANAN'],
                 $row['TANGGAL_MASUK_TERAKHIR'],
                 $row['TANGGAL_KELUAR_TERAKHIR']
             ) as $value) {
@@ -180,6 +202,126 @@ class Monbinroh extends MX_Controller
         $xml .= '</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>5</SplitHorizontal><TopRowBottomPane>5</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet></Workbook>';
 
         $filename = 'Monitoring_Bimbingan_Rohani_' . date('Ymd_His') . '.xls';
+        $this->output->set_content_type('application/vnd.ms-excel', 'utf-8');
+        $this->output->set_header('Content-Disposition: attachment; filename="' . $filename . '"');
+        $this->output->set_header('Cache-Control: max-age=0');
+        $this->output->set_output("\xEF\xBB\xBF" . $xml);
+    }
+
+    private function export_ringkasan_excel($filters)
+    {
+        @set_time_limit(300);
+        $rows = $this->md->get_dashboard($filters, 0, 25);
+        if ($rows === FALSE) {
+            $this->log_database_error('export_ringkasan');
+            show_error('Ringkasan pasien belum dapat diekspor. Silakan coba kembali.', 500);
+            return;
+        }
+
+        $religionRows = $this->md->get_agama();
+        if ($religionRows === FALSE) {
+            $this->log_database_error('export_ringkasan_agama');
+            show_error('Daftar agama belum dapat disiapkan untuk ekspor.', 500);
+            return;
+        }
+
+        $summary = array();
+        $periods = array();
+        $religions = array();
+        if (!empty($filters['agama'])) {
+            $religions[] = $filters['agama'];
+        } else {
+            foreach ($religionRows as $religionRow) {
+                $religions[] = (string) $religionRow['AGAMA'];
+            }
+        }
+        foreach ($rows as $row) {
+            if ($row['TIPE'] !== 'RINGKASAN') {
+                continue;
+            }
+            $period = $row['PERIODE'];
+            $religion = $row['AGAMA'];
+            $service = $row['JENIS_LAYANAN'];
+            if (!isset($summary[$period])) {
+                $summary[$period] = array();
+                $periods[$period] = TRUE;
+            }
+            if (!isset($summary[$period][$religion])) {
+                $summary[$period][$religion] = array();
+            }
+            $summary[$period][$religion][$service] = (int) $row['JUMLAH'];
+        }
+
+        if (empty($periods) || empty($religions)) {
+            show_error('Tidak ada ringkasan yang sesuai dengan filter untuk diekspor.', 404);
+            return;
+        }
+
+        $periods = array_keys($periods);
+        usort($periods, function ($left, $right) {
+            $leftDate = DateTime::createFromFormat('m-Y', $left);
+            $rightDate = DateTime::createFromFormat('m-Y', $right);
+            return $leftDate->getTimestamp() - $rightDate->getTimestamp();
+        });
+        $rangeStart = $filters['tanggal_mulai'] ?: DateTime::createFromFormat('m-Y', $periods[0])->format('Y-m-01');
+        $rangeEnd = $filters['tanggal_sampai'] ?: DateTime::createFromFormat('m-Y', $periods[count($periods) - 1])->format('Y-m-01');
+        $monthStart = DateTime::createFromFormat('Y-m-d', substr($rangeStart, 0, 7) . '-01');
+        $monthEnd = DateTime::createFromFormat('Y-m-d', substr($rangeEnd, 0, 7) . '-01');
+        $allPeriods = array();
+        if ($monthStart && $monthEnd && $monthStart <= $monthEnd) {
+            $cursor = clone $monthStart;
+            while ($cursor <= $monthEnd && count($allPeriods) < 600) {
+                $allPeriods[] = $cursor->format('m-Y');
+                $cursor->modify('+1 month');
+            }
+        }
+        if (!empty($allPeriods)) {
+            $periods = $allPeriods;
+        }
+        sort($religions, SORT_NATURAL | SORT_FLAG_CASE);
+        $services = array('IGD', 'Rawat Jalan', 'Rawat Inap');
+        $lastColumn = count($religions) * count($services);
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>' .
+            '<?mso-application progid="Excel.Sheet"?>' .
+            '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' .
+            '<Styles><Style ss:ID="Title"><Font ss:Bold="1" ss:Size="14" ss:Color="#123B58"/></Style>' .
+            '<Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#172B4D" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style>' .
+            '<Style ss:ID="Period"><Font ss:Bold="1"/><Alignment ss:Horizontal="Center"/></Style></Styles>' .
+            '<Worksheet ss:Name="Ringkasan"><Table><Column ss:Width="90"/>';
+        for ($i = 0; $i < $lastColumn; $i++) {
+            $xml .= '<Column ss:Width="100"/>';
+        }
+        $dateFrom = $filters['tanggal_mulai'];
+        $dateTo = $filters['tanggal_sampai'];
+        $dateLabel = !$dateFrom && !$dateTo
+            ? 'Semua tanggal'
+            : ($dateFrom ?: 'Tanpa batas awal') . ' s.d. ' . ($dateTo ?: 'Tanpa batas akhir');
+        $xml .= '<Row><Cell ss:StyleID="Title" ss:MergeAcross="' . $lastColumn . '"><Data ss:Type="String">Monitoring Bimbingan Rohani - Ringkasan Bulanan</Data></Cell></Row>';
+        $xml .= '<Row><Cell ss:MergeAcross="' . $lastColumn . '"><Data ss:Type="String">Periode Tanggal Masuk: ' . $this->xml_escape($dateLabel) . '</Data></Cell></Row>';
+        $xml .= '<Row><Cell ss:StyleID="Header"><Data ss:Type="String">MM-YYYY</Data></Cell>';
+        foreach ($religions as $religion) {
+            $xml .= '<Cell ss:StyleID="Header" ss:MergeAcross="2"><Data ss:Type="String">' . $this->xml_escape($religion) . '</Data></Cell>';
+        }
+        $xml .= '</Row><Row><Cell ss:StyleID="Header"><Data ss:Type="String">Periode</Data></Cell>';
+        foreach ($religions as $religion) {
+            foreach ($services as $service) {
+                $xml .= '<Cell ss:StyleID="Header"><Data ss:Type="String">' . $this->xml_escape($service) . '</Data></Cell>';
+            }
+        }
+        $xml .= '</Row>';
+        foreach ($periods as $period) {
+            $xml .= '<Row><Cell ss:StyleID="Period"><Data ss:Type="String">' . $this->xml_escape($period) . '</Data></Cell>';
+            foreach ($religions as $religion) {
+                foreach ($services as $service) {
+                    $count = isset($summary[$period][$religion][$service]) ? $summary[$period][$religion][$service] : 0;
+                    $xml .= '<Cell><Data ss:Type="Number">' . $count . '</Data></Cell>';
+                }
+            }
+            $xml .= '</Row>';
+        }
+
+        $xml .= '</Table></Worksheet></Workbook>';
+        $filename = 'Monitoring_Bimbingan_Rohani_Ringkasan_' . date('Ymd_His') . '.xls';
         $this->output->set_content_type('application/vnd.ms-excel', 'utf-8');
         $this->output->set_header('Content-Disposition: attachment; filename="' . $filename . '"');
         $this->output->set_header('Cache-Control: max-age=0');

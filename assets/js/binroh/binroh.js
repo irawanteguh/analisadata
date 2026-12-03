@@ -10,7 +10,9 @@
         var rows = [];
         var religionData = [];
         var trendData = [];
+        var summaryData = [];
         var totalRecords = 0;
+        var totalPatients = 0;
         var currentPage = 1;
         var pageSize = Number($('#pageSize').val()) || 25;
         var totalPages = 1;
@@ -34,9 +36,9 @@
         function renderTable() {
             var startRecord = totalRecords ? ((currentPage - 1) * pageSize) + 1 : 0;
             var endRecord = Math.min((currentPage - 1) * pageSize + rows.length, totalRecords);
-            $('#binrohTotal').text(totalRecords.toLocaleString('id-ID'));
+            $('#binrohTotal').text(totalPatients.toLocaleString('id-ID'));
             $('#totalNote').text($.trim($('#filterSearch').val()) ? 'Hasil pencarian pada filter aktif' : 'Sesuai filter tanggal dan agama');
-            $('#tableSummary').text('Menampilkan ' + startRecord.toLocaleString('id-ID') + '–' + endRecord.toLocaleString('id-ID') + ' dari ' + totalRecords.toLocaleString('id-ID') + ' pasien');
+            $('#tableSummary').text('Menampilkan baris layanan ' + startRecord.toLocaleString('id-ID') + '–' + endRecord.toLocaleString('id-ID') + ' dari ' + totalRecords.toLocaleString('id-ID') + ' baris');
             $('#pageStatus').text('Halaman ' + currentPage + ' dari ' + totalPages);
             $('#previousPage').prop('disabled', currentPage <= 1 || totalRecords === 0);
             $('#nextPage').prop('disabled', currentPage >= totalPages || totalRecords === 0);
@@ -47,6 +49,7 @@
                     '<td class="fw-bold text-gray-800">' + escapeHtml(row.NO_RM || '—') + '</td>' +
                     '<td>' + escapeHtml(row.NAMA_PASIEN || '—') + '</td>' +
                     '<td><span class="badge badge-light-primary">' + escapeHtml(row.AGAMA || '—') + '</span></td>' +
+                    '<td><span class="badge badge-light-info">' + escapeHtml(row.JENIS_LAYANAN || '—') + '</span></td>' +
                     '<td>' + escapeHtml(row.TANGGAL_MASUK_TERAKHIR || '—') + '</td>' +
                     '<td>' + escapeHtml(row.TANGGAL_KELUAR_TERAKHIR || '—') + '</td>' +
                     '</tr>';
@@ -55,6 +58,88 @@
             $('#patientRows').html(html);
             $('#emptyState').toggleClass('d-none', totalRecords > 0);
             $('#exportExcel').prop('disabled', totalRecords === 0);
+        }
+
+        function renderSummaryTable() {
+            var selectedReligion = $('#filterAgama').val() || '';
+            var religions = selectedReligion ? [selectedReligion] : $('#filterAgama option').map(function () {
+                return $(this).val();
+            }).get().filter(function (value) { return value !== ''; });
+            var services = ['IGD', 'Rawat Jalan', 'Rawat Inap'];
+            var header = '<tr><th scope="col" rowspan="2">MM-YYYY</th>' + religions.map(function (religion) {
+                return '<th scope="colgroup" colspan="3">' + escapeHtml(religion) + '</th>';
+            }).join('') + '</tr><tr>' + religions.map(function () {
+                return services.map(function (service) { return '<th scope="col">' + service + '</th>'; }).join('');
+            }).join('') + '</tr>';
+            $('#summaryHeaders').html(header);
+
+            var index = {};
+            var periodKeys = {};
+            summaryData.forEach(function (item) {
+                var period = String(item.PERIODE || '');
+                var religion = String(item.AGAMA || '');
+                var service = String(item.JENIS_LAYANAN || '');
+                periodKeys[period] = true;
+                if (!index[period]) index[period] = {};
+                if (!index[period][religion]) index[period][religion] = {};
+                index[period][religion][service] = number(item.JUMLAH);
+            });
+
+            var periods = getSummaryPeriods(Object.keys(periodKeys));
+            var body = periods.map(function (period) {
+                var cells = religions.map(function (religion) {
+                    return services.map(function (service) {
+                        var count = index[period] && index[period][religion] && index[period][religion][service] != null
+                            ? index[period][religion][service] : 0;
+                        return '<td class="' + (count === 0 ? 'binroh-zero' : 'binroh-nonzero') + '">' + count.toLocaleString('id-ID') + '</td>';
+                    }).join('');
+                }).join('');
+                return '<tr><td>' + escapeHtml(period) + '</td>' + cells + '</tr>';
+            }).join('');
+
+            $('#summaryRows').html(body);
+            $('#summaryEmpty').toggleClass('d-none', summaryData.length > 0);
+            $('#summaryEmpty').text($('#loadError').hasClass('d-none')
+                ? 'Belum ada ringkasan untuk filter ini.'
+                : 'Ringkasan belum dapat dimuat. Periksa pesan error di atas lalu coba kembali.');
+            $('#summaryTable').toggleClass('d-none', summaryData.length === 0);
+            $('#summaryTable').attr('aria-busy', 'false');
+            $('#summaryTableNote').text(summaryData.length
+                ? periods.length.toLocaleString('id-ID') + ' periode · jumlah pasien unik per layanan'
+                : 'Jumlah pasien per bulan, agama, dan jenis layanan');
+            $('#exportSummaryExcel').prop('disabled', summaryData.length === 0);
+        }
+
+        function getSummaryPeriods(existingPeriods) {
+            var parsePeriod = function (label) {
+                var parts = String(label).split('-');
+                return parts.length === 2 ? Number(parts[1]) * 100 + Number(parts[0]) : 0;
+            };
+            existingPeriods.sort(function (a, b) { return parsePeriod(a) - parsePeriod(b); });
+
+            var start = $('#filterTanggalMulai').val();
+            var end = $('#filterTanggalSampai').val();
+            var minDate = start || (existingPeriods.length ? periodToDate(existingPeriods[0]) : '');
+            var maxDate = end || (existingPeriods.length ? periodToDate(existingPeriods[existingPeriods.length - 1]) : '');
+            if (!minDate || !maxDate) return existingPeriods;
+
+            var fromParts = minDate.split('-').map(Number);
+            var toParts = maxDate.split('-').map(Number);
+            var year = fromParts[0];
+            var month = fromParts[1];
+            var periods = [];
+            while (year < toParts[0] || (year === toParts[0] && month <= toParts[1])) {
+                periods.push(String(month).padStart(2, '0') + '-' + year);
+                month++;
+                if (month > 12) { month = 1; year++; }
+                if (periods.length > 600) break;
+            }
+            return periods;
+        }
+
+        function periodToDate(value) {
+            var parts = value.split('-');
+            return parts.length === 2 ? parts[1] + '-' + parts[0] + '-01' : '';
         }
 
         function renderSummary() {
@@ -196,6 +281,8 @@
             religionData = [];
             trendData = [];
             totalRecords = 0;
+            totalPatients = 0;
+            summaryData = [];
             totalPages = 1;
             $('#loadError').addClass('d-none').text('');
             $('#dateRangeError').text(message).removeClass('d-none');
@@ -206,6 +293,7 @@
             $('#pageStatus').text('Halaman 1 dari 1');
             $('#previousPage, #nextPage').prop('disabled', true);
             $('#exportExcel').prop('disabled', true);
+            renderSummaryTable();
             renderSummary();
             renderCharts();
         }
@@ -228,7 +316,10 @@
             $('#dateRangeError').addClass('d-none').text('');
             $('#loadError').addClass('d-none').text('');
             $('#tableSummary').text('Memuat data pasien…');
+            $('#summaryTableNote').text('Memuat ringkasan sesuai filter…');
+            $('#summaryTable').attr('aria-busy', 'true');
             $('#exportExcel').prop('disabled', true);
+            $('#exportSummaryExcel').prop('disabled', true);
 
             request = $.ajax({
                 url: endpoint,
@@ -249,6 +340,7 @@
                 }
                 rows = response.responResult;
                 totalRecords = number(response.total);
+                totalPatients = number(response.totalPasien != null ? response.totalPasien : response.total);
                 currentPage = number(response.page) || 1;
                 pageSize = number(response.pageSize) || pageSize;
                 totalPages = number(response.totalPages) || 1;
@@ -262,6 +354,8 @@
                 renderTable();
                 renderSummary();
                 renderCharts();
+                summaryData = Array.isArray(response.ringkasanBulanan) ? response.ringkasanBulanan : [];
+                renderSummaryTable();
             }).fail(function (xhr, status) {
                 if (status === 'abort') return;
                 var message = xhr.responseJSON && xhr.responseJSON.responDesc;
@@ -285,6 +379,8 @@
             religionData = [];
             trendData = [];
             totalRecords = 0;
+            totalPatients = 0;
+            summaryData = [];
             totalPages = 1;
             $('#patientRows').empty();
             $('#binrohTotal').text('0');
@@ -294,6 +390,7 @@
             $('#previousPage, #nextPage').prop('disabled', true);
             $('#loadError').text(message).removeClass('d-none');
             $('#exportExcel').prop('disabled', true);
+            renderSummaryTable();
             renderSummary();
             renderCharts();
         }
@@ -305,6 +402,18 @@
                 tanggal_sampai: $('#filterTanggalSampai').val() || '',
                 agama: $('#filterAgama').val() || '',
                 search: $.trim($('#filterSearch').val() || '')
+            };
+            window.location.href = exportEndpoint + '?' + $.param(params);
+        }
+
+        function exportSummaryExcel() {
+            if (summaryData.length === 0) return;
+            var params = {
+                tanggal_mulai: $('#filterTanggalMulai').val() || '',
+                tanggal_sampai: $('#filterTanggalSampai').val() || '',
+                agama: $('#filterAgama').val() || '',
+                search: $.trim($('#filterSearch').val() || ''),
+                jenis: 'ringkasan'
             };
             window.location.href = exportEndpoint + '?' + $.param(params);
         }
@@ -349,6 +458,7 @@
             loadDashboard();
         });
         $('#exportExcel').on('click', exportExcel);
+        $('#exportSummaryExcel').on('click', exportSummaryExcel);
 
         var today = new Date();
         var year = today.getFullYear();
